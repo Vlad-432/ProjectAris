@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Эрис</title>
+<style>
+:root {
+  --bg: #f3f2f8; --card: #ffffff; --text: #1b1b24; --muted: #7a7a8a;
+  --accent: #6d4aff; --accent2: #a24bff; --accent-text: #ffffff;
+  --border: #e2e1ec; --field: #eceaf4; --ok: #2bb673;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0e0e13; --card: #181821; --text: #ececf4; --muted: #8d8d9e;
+    --accent: #8a6cff; --accent2: #c06bff; --accent-text: #0e0e13;
+    --border: #2a2a36; --field: #20202b; --ok: #3fd18a;
+  }
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font-family: system-ui, sans-serif;
+  font-size: 15px; line-height: 1.45; display: flex; flex-direction: column;
+  height: 100dvh; overflow: hidden; }
+svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
+
+/* шапка */
+header { display: flex; justify-content: space-between; align-items: center;
+  padding: 10px 16px 6px; padding-top: max(10px, env(safe-area-inset-top)); }
+header b { font-size: 22px; letter-spacing: .5px;
+  background: linear-gradient(90deg, var(--accent), var(--accent2));
+  -webkit-background-clip: text; background-clip: text; color: transparent; }
+#status { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted);
+  background: var(--card); border: 1px solid var(--border); padding: 4px 10px; border-radius: 20px; }
+#dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+#dot.on { background: var(--ok); }
+#dot.busy { background: var(--accent); animation: pulse 1s infinite; }
+@keyframes pulse { 50% { opacity: .3; } }
+
+/* вкладки */
+main { flex: 1; min-height: 0; position: relative; }
+.tab { display: none; position: absolute; inset: 0; padding: 8px 14px 12px; flex-direction: column; gap: 10px; }
+.tab.active { display: flex; }
+.top { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+
+nav { display: flex; gap: 4px; background: var(--card); border-top: 1px solid var(--border);
+  padding: 6px 8px; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+nav button { flex: 1; background: none; border: 0; color: var(--muted); border-radius: 12px;
+  padding: 7px 2px 5px; font-size: 11px; font-weight: 600; display: flex; flex-direction: column;
+  align-items: center; gap: 2px; }
+nav button.on { color: var(--accent); background: var(--field); }
+
+/* кнопки и поля */
+button, .btn { border: 0; border-radius: 14px; padding: 14px 16px; font-size: 16px; font-weight: 600;
+  display: flex; align-items: center; justify-content: center; gap: 8px; text-align: center;
+  background: linear-gradient(135deg, var(--accent), var(--accent2)); color: var(--accent-text); }
+button.sec, .btn.sec { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+button.danger { color: #e5484d; }
+button:disabled { opacity: .4; }
+input[type=number], input[type=text] { background: var(--field); color: var(--text); border: 1px solid transparent;
+  border-radius: 14px; padding: 12px 14px; font-size: 16px; font-family: inherit; min-width: 0; outline: none; }
+input:focus { border-color: var(--accent); }
+input[type=file] { display: none; }
+.row { display: flex; gap: 8px; align-items: center; }
+.row > .grow { flex: 1 1 auto; }
+.lbl { color: var(--muted); font-size: 13px; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px; }
+.info { color: var(--muted); font-size: 14px; white-space: pre-line; }
+.big { font-size: 34px; font-weight: 700; }
+.bar { height: 10px; background: var(--field); border-radius: 6px; overflow: hidden; }
+.bar div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .2s; }
+
+/* чат */
+#chat { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px 0; }
+#hint { margin: auto; text-align: center; color: var(--muted); max-width: 270px; }
+.msg { max-width: 88%; padding: 10px 14px; border-radius: 18px; white-space: pre-wrap; word-break: break-word; }
+.msg.me { align-self: flex-end; color: var(--accent-text); border-bottom-right-radius: 5px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+.msg.bot { align-self: flex-start; background: var(--card); border: 1px solid var(--border); border-bottom-left-radius: 5px; }
+#settings { display: none; gap: 8px; align-items: center; flex-wrap: wrap; }
+#settings.show { display: flex; }
+#settings input { width: 72px; padding: 9px 10px; }
+#composer { display: flex; gap: 8px; align-items: center; }
+#composer input { flex: 1; border-radius: 24px; padding: 13px 16px; }
+.round { width: 46px; height: 46px; border-radius: 50%; padding: 0; flex: 0 0 auto; }
+</style>
+</head>
+<body>
+<header>
+  <b>Эрис</b>
+  <span id="status"><span id="dot"></span><span id="statusText"></span></span>
+</header>
+
+<main>
+  <!-- Текст -->
+  <section class="tab active" id="tab-text">
+    <div class="top">
+      <div class="card info" id="dataInfo">Текст не загружен.
+Выбери один или несколько .txt файлов (книги, заметки). Чем больше текста, тем умнее Эрис.</div>
+    </div>
+    <label class="btn" for="txtFiles">Выбрать .txt файлы</label>
+    <input id="txtFiles" type="file" accept=".txt,text/plain" multiple>
+  </section>
+
+  <!-- Обучение -->
+  <section class="tab" id="tab-train">
+    <div class="top">
+      <div class="big" id="lossBig"></div>
+      <div class="bar"><div id="bar"></div></div>
+      <div class="info" id="trainInfo">Модель ещё не обучена.</div>
+    </div>
+    <div class="row">
+      <span class="lbl">Шагов</span>
+      <input id="steps" type="number" value="6000" min="100" step="500" class="grow">
+    </div>
+    <div class="row">
+      <button id="trainBtn" class="grow">Обучить</button>
+      <button id="stopBtn" class="sec" disabled>Стоп</button>
+    </div>
+  </section>
+
+  <!-- Писать (чат) -->
+  <section class="tab" id="tab-gen">
+    <div id="chat"><div id="hint"></div></div>
+    <div id="settings">
+      <span class="lbl">Длина</span><input id="len" type="number" value="400" min="20" max="3000">
+      <span class="lbl">Смелость</span><input id="temp" type="number" value="0.8" min="0.2" max="1.5" step="0.1">
+      <button id="clearBtn" class="sec" style="padding:9px 12px;font-size:14px">Очистить чат</button>
+    </div>
+    <div id="composer">
+      <button id="gearBtn" class="sec round" aria-label="Настройки">
+        <svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+      </button>
+      <input id="prompt" type="text" placeholder="Начало фразы…" autocomplete="off">
+      <button id="genBtn" class="round" disabled aria-label="Написать">
+        <svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+      </button>
+    </div>
+  </section>
+
+  <!-- Модель -->
+  <section class="tab" id="tab-model">
+    <div class="top">
+      <div class="card info" id="modelInfo"></div>
+      <div class="info">Модель это «мозг» Эрис: числа, которые получились после обучения. Сохрани её в файл, чтобы не обучать заново.</div>
+    </div>
+    <button id="saveBtn" class="sec" disabled>Сохранить в файл</button>
+    <label class="btn sec" for="loadFile">Загрузить из файла</label>
+    <input id="loadFile" type="file" accept=".json,application/json">
+    <button id="resetBtn" class="sec danger">Сбросить модель</button>
+  </section>
+</main>
+
+<nav>
+  <button data-t="text" class="on"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg>Текст</button>
+  <button data-t="train"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>Обучение</button>
+  <button data-t="gen"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>Писать</button>
+  <button data-t="model"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>Модель</button>
+</nav>
+
+<script>
+"use strict";
+const CTX = 8, EMB = 16, HID = 256, BATCH = 64, D = CTX * EMB;
+const $ = id => document.getElementById(id);
+
+let text = "";
+let chars = [], stoi = {}, V = 0;
+let P = null;
+let data = null;
+let stopFlag = false, training = false, typing = false;
+
+/* ---------- вкладки ---------- */
+function showTab(t) {
+  document.querySelectorAll(".tab").forEach(s => s.classList.toggle("active", s.id === "tab-" + t));
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+}
+document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.t)));
+
+/* ---------- утилиты ---------- */
+function randn() {
+  const u = Math.random() || 1e-9, v = Math.random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+function setVocab(list) {
+  chars = list; V = chars.length; stoi = {};
+  chars.forEach((c, i) => stoi[c] = i);
+}
+function encode(str) {
+  const out = [];
+  for (const ch of str) if (ch in stoi) out.push(stoi[ch]);
+  return out;
+}
+function initParams() {
+  P = {
+    C: new Float32Array(V * EMB), W1: new Float32Array(D * HID), b1: new Float32Array(HID),
+    W2: new Float32Array(HID * V), b2: new Float32Array(V)
+  };
+  for (let i = 0; i < P.C.length; i++) P.C[i] = randn() * 0.1;
+  const s1 = Math.sqrt(1 / D), s2 = Math.sqrt(1 / HID);
+  for (let i = 0; i < P.W1.length; i++) P.W1[i] = randn() * s1;
+  for (let i = 0; i < P.W2.length; i++) P.W2[i] = randn() * s2;
+}
+function refreshUI() {
+  $("genBtn").disabled = !P || training || typing;
+  $("saveBtn").disabled = !P || training;
+  $("trainBtn").disabled = training || !text;
+  $("stopBtn").disabled = !training;
+  const n = P ? P.C.length + P.W1.length + P.b1.length + P.W2.length + P.b2.length : 0;
+  $("modelInfo").textContent = P
+    ? "Модель готова\nАлфавит: " + V + " символов\nПараметров: " + n.toLocaleString("ru")
+    : "Модели пока нет.";
+  $("statusText").textContent = training ? "обучается…" : (P ? "модель готова" : "нет модели");
+  $("dot").className = training ? "busy" : (P ? "on" : "");
+  $("hint").textContent = P
+    ? "Напиши начало фразы или сразу нажми стрелку. Эрис продолжит сама."
+    : "Модели пока нет. Загрузи текст и обучи Эрис во вкладках «Текст» и «Обучение».";
+}
+
+/* ---------- загрузка текста ---------- */
+$("txtFiles").addEventListener("change", async e => {
+  const files = Array.from(e.target.files);
+  if (!files.length) return;
+  let all = "";
+  for (const f of files) all += (await f.text()) + "\n";
+  text = all.replace(/\r/g, "");
+  $("dataInfo").textContent = "Загружено файлов: " + files.length + "\nСимволов: " + text.length.toLocaleString("ru") +
+    "\n\nТеперь открой вкладку «Обучение».";
+  refreshUI();
+});
+
+/* ---------- обучение ---------- */
+function startTraining() {
+  if (!text || training) return;
+  if (!P) {
+    setVocab(Array.from(new Set(Array.from(text))).sort());
+    initParams();
+  }
+  const ids = encode(text);
+  if (ids.length < CTX + 100) { $("trainInfo").textContent = "Слишком мало текста."; return; }
+  data = Uint16Array.from(ids);
+
+  const total = Math.max(100, parseInt($("steps").value) || 6000);
+  const B = BATCH;
+  const X = new Int32Array(B * CTX), Y = new Int32Array(B);
+  const hin = new Float32Array(B * D), pre = new Float32Array(B * HID), h = new Float32Array(B * HID);
+  const lg = new Float32Array(B * V), d = new Float32Array(B * V);
+  const dpre = new Float32Array(B * HID), dhin = new Float32Array(B * D);
+  const g = {
+    C: new Float32Array(V * EMB), W1: new Float32Array(D * HID), b1: new Float32Array(HID),
+    W2: new Float32Array(HID * V), b2: new Float32Array(V)
+  };
+
+  function step(lr) {
+    for (let b = 0; b < B; b++) {
+      const s = Math.floor(Math.random() * (data.length - CTX - 1));
+      for (let c = 0; c < CTX; c++) X[b * CTX + c] = data[s + c];
+      Y[b] = data[s + CTX];
+    }
+    for (let b = 0; b < B; b++) for (let c = 0; c < CTX; c++) {
+      const idx = X[b * CTX + c] * EMB, o = b * D + c * EMB;
+      for (let e = 0; e < EMB; e++) hin[o + e] = P.C[idx + e];
+    }
+    for (let b = 0; b < B; b++) {
+      const ob = b * HID;
+      for (let j = 0; j < HID; j++) pre[ob + j] = P.b1[j];
+      for (let k = 0; k < D; k++) {
+        const x = hin[b * D + k], row = k * HID;
+        for (let j = 0; j < HID; j++) pre[ob + j] += x * P.W1[row + j];
+      }
+    }
+    for (let i = 0; i < B * HID; i++) h[i] = Math.tanh(pre[i]);
+    for (let b = 0; b < B; b++) {
+      const ob = b * V;
+      for (let v = 0; v < V; v++) lg[ob + v] = P.b2[v];
+      for (let j = 0; j < HID; j++) {
+        const hv = h[b * HID + j], row = j * V;
+        for (let v = 0; v < V; v++) lg[ob + v] += hv * P.W2[row + v];
+      }
+    }
+    let loss = 0;
+    for (let b = 0; b < B; b++) {
+      const ob = b * V;
+      let mx = -1e30, sum = 0;
+      for (let v = 0; v < V; v++) if (lg[ob + v] > mx) mx = lg[ob + v];
+      for (let v = 0; v < V; v++) { const ex = Math.exp(lg[ob + v] - mx); d[ob + v] = ex; sum += ex; }
+      for (let v = 0; v < V; v++) d[ob + v] /= sum;
+      loss -= Math.log(d[ob + Y[b]] + 1e-9);
+      d[ob + Y[b]] -= 1;
+    }
+    for (let i = 0; i < B * V; i++) d[i] /= B;
+    loss /= B;
+
+    g.W2.fill(0); g.b2.fill(0); g.W1.fill(0); g.b1.fill(0); g.C.fill(0);
+    for (let b = 0; b < B; b++) {
+      const ob = b * V;
+      for (let v = 0; v < V; v++) g.b2[v] += d[ob + v];
+      for (let j = 0; j < HID; j++) {
+        const hv = h[b * HID + j], row = j * V;
+        let acc = 0;
+        for (let v = 0; v < V; v++) {
+          const dv = d[ob + v];
+          g.W2[row + v] += hv * dv;
+          acc += dv * P.W2[row + v];
+        }
+        dpre[b * HID + j] = acc * (1 - hv * hv);
+      }
+    }
+    for (let b = 0; b < B; b++) {
+      for (let j = 0; j < HID; j++) g.b1[j] += dpre[b * HID + j];
+      for (let k = 0; k < D; k++) {
+        const x = hin[b * D + k], row = k * HID;
+        let acc = 0;
+        for (let j = 0; j < HID; j++) {
+          const dp = dpre[b * HID + j];
+          g.W1[row + j] += x * dp;
+          acc += dp * P.W1[row + j];
+        }
+        dhin[b * D + k] = acc;
+      }
+    }
+    for (let b = 0; b < B; b++) for (let c = 0; c < CTX; c++) {
+      const idx = X[b * CTX + c] * EMB, o = b * D + c * EMB;
+      for (let e = 0; e < EMB; e++) g.C[idx + e] += dhin[o + e];
+    }
+    for (const k in P) { const p = P[k], gr = g[k]; for (let i = 0; i < p.length; i++) p[i] -= lr * gr[i]; }
+    return loss;
+  }
+
+  training = true; stopFlag = false; refreshUI();
+  const t0 = performance.now();
+  let n = 0, avg = 0;
+  function tick() {
+    const tEnd = performance.now() + 40;
+    while (n < total && !stopFlag && performance.now() < tEnd) {
+      n++;
+      const lr = 0.1 * (1 - 0.9 * n / total);
+      const l = step(lr);
+      avg = n === 1 ? l : avg * 0.98 + l * 0.02;
+    }
+    const el = (performance.now() - t0) / 1000;
+    const eta = n > 0 ? el / n * (total - n) : 0;
+    $("bar").style.width = (100 * n / total) + "%";
+    $("lossBig").textContent = "Ошибка " + avg.toFixed(3);
+    $("trainInfo").textContent = "Шаг " + n + " из " + total + "\nОсталось примерно: " + Math.ceil(eta) + " с";
+    if (n < total && !stopFlag) { setTimeout(tick, 0); return; }
+    training = false;
+    $("trainInfo").textContent += stopFlag ? "\nОстановлено." : "\nГотово! Открой вкладку «Писать».";
+    autosave(); refreshUI();
+  }
+  tick();
+}
+$("trainBtn").addEventListener("click", startTraining);
+$("stopBtn").addEventListener("click", () => { stopFlag = true; });
+
+/* ---------- генерация ---------- */
+function forward1(ctx) {
+  const hin = new Float32Array(D), h = new Float32Array(HID), lg = new Float32Array(V);
+  for (let c = 0; c < CTX; c++) for (let e = 0; e < EMB; e++) hin[c * EMB + e] = P.C[ctx[c] * EMB + e];
+  for (let j = 0; j < HID; j++) h[j] = P.b1[j];
+  for (let k = 0; k < D; k++) { const x = hin[k], row = k * HID; for (let j = 0; j < HID; j++) h[j] += x * P.W1[row + j]; }
+  for (let j = 0; j < HID; j++) h[j] = Math.tanh(h[j]);
+  for (let v = 0; v < V; v++) lg[v] = P.b2[v];
+  for (let j = 0; j < HID; j++) { const hv = h[j], row = j * V; for (let v = 0; v < V; v++) lg[v] += hv * P.W2[row + v]; }
+  return lg;
+}
+function sampleIdx(lg, temp) {
+  let mx = -1e30; for (let v = 0; v < V; v++) if (lg[v] > mx) mx = lg[v];
+  const ps = new Float64Array(V); let sum = 0;
+  for (let v = 0; v < V; v++) { ps[v] = Math.exp((lg[v] - mx) / temp); sum += ps[v]; }
+  let r = Math.random() * sum;
+  for (let v = 0; v < V; v++) { r -= ps[v]; if (r <= 0) return v; }
+  return V - 1;
+}
+function addBubble(cls, txt) {
+  $("hint").style.display = "none";
+  const el = document.createElement("div");
+  el.className = "msg " + cls; el.textContent = txt;
+  $("chat").appendChild(el);
+  $("chat").scrollTop = $("chat").scrollHeight;
+  return el;
+}
+function send() {
+  if (!P || training || typing) return;
+  const temp = Math.max(0.1, parseFloat($("temp").value) || 0.8);
+  const n = Math.min(3000, parseInt($("len").value) || 400);
+  const start = $("prompt").value;
+  let ctx = encode(start);
+  const pad = (" " in stoi) ? stoi[" "] : 0;
+  while (ctx.length < CTX) ctx.unshift(pad);
+  ctx = ctx.slice(-CTX);
+  addBubble("me", start || "…");
+  $("prompt").value = "";
+  let s = "";
+  for (let i = 0; i < n; i++) {
+    const idx = sampleIdx(forward1(ctx), temp);
+    s += chars[idx];
+    ctx = ctx.slice(1).concat([idx]);
+  }
+  const el = addBubble("bot", "");
+  typing = true; refreshUI();
+  let k = 0;
+  const iv = setInterval(() => {
+    k = Math.min(s.length, k + 4);
+    el.textContent = s.slice(0, k);
+    $("chat").scrollTop = $("chat").scrollHeight;
+    if (k >= s.length) { clearInterval(iv); typing = false; refreshUI(); }
+  }, 20);
+}
+$("genBtn").addEventListener("click", send);
+$("prompt").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); send(); } });
+$("gearBtn").addEventListener("click", () => $("settings").classList.toggle("show"));
+$("clearBtn").addEventListener("click", () => {
+  $("chat").querySelectorAll(".msg").forEach(m => m.remove());
+  $("hint").style.display = "";
+});
+
+/* ---------- сохранение и загрузка модели ---------- */
+function exportModel() {
+  const o = { v: 1, chars: chars };
+  for (const k in P) o[k] = Array.from(P[k]);
+  return JSON.stringify(o);
+}
+function importModel(str) {
+  const o = JSON.parse(str);
+  setVocab(o.chars);
+  P = {};
+  for (const k of ["C", "W1", "b1", "W2", "b2"]) P[k] = Float32Array.from(o[k]);
+}
+function autosave() {
+  try { localStorage.setItem("eris_model", exportModel()); } catch (e) { }
+}
+$("saveBtn").addEventListener("click", () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([exportModel()], { type: "application/json" }));
+  a.download = "eris-model.json";
+  a.click();
+});
+$("loadFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { importModel(await f.text()); autosave(); $("trainInfo").textContent = "Модель загружена из файла."; }
+  catch (err) { $("trainInfo").textContent = "Не получилось прочитать файл модели."; }
+  refreshUI();
+});
+$("resetBtn").addEventListener("click", () => {
+  if (training) return;
+  if (!confirm("Удалить модель и начать с нуля?")) return;
+  P = null; chars = []; V = 0; stoi = {};
+  try { localStorage.removeItem("eris_model"); } catch (e) { }
+  $("trainInfo").textContent = "Модель сброшена."; $("lossBig").textContent = ""; $("bar").style.width = "0";
+  refreshUI();
+});
+
+/* ---------- старт ---------- */
+try { const s = localStorage.getItem("eris_model"); if (s) { importModel(s); $("trainInfo").textContent = "Прошлая модель найдена и загружена."; } } catch (e) { }
+refreshUI();
+</script>
+</body>
+</html>
