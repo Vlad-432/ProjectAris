@@ -26,7 +26,6 @@ body { background: var(--bg); color: var(--text); font-family: system-ui, sans-s
 svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8;
   stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
 
-/* шапка */
 header { display: flex; justify-content: space-between; align-items: center;
   padding: 10px 16px 6px; padding-top: max(10px, env(safe-area-inset-top)); }
 header b { font-size: 22px; letter-spacing: .5px;
@@ -39,7 +38,6 @@ header b { font-size: 22px; letter-spacing: .5px;
 #dot.busy { background: var(--accent); animation: pulse 1s infinite; }
 @keyframes pulse { 50% { opacity: .3; } }
 
-/* вкладки */
 main { flex: 1; min-height: 0; position: relative; }
 .tab { display: none; position: absolute; inset: 0; padding: 8px 14px 12px; flex-direction: column; gap: 10px; }
 .tab.active { display: flex; }
@@ -52,7 +50,6 @@ nav button { flex: 1; background: none; border: 0; color: var(--muted); border-r
   align-items: center; gap: 2px; }
 nav button.on { color: var(--accent); background: var(--field); }
 
-/* кнопки и поля */
 button, .btn { border: 0; border-radius: 14px; padding: 14px 16px; font-size: 16px; font-weight: 600;
   display: flex; align-items: center; justify-content: center; gap: 8px; text-align: center;
   background: linear-gradient(135deg, var(--accent), var(--accent2)); color: var(--accent-text); }
@@ -72,7 +69,12 @@ input[type=file] { display: none; }
 .bar { height: 10px; background: var(--field); border-radius: 6px; overflow: hidden; }
 .bar div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .2s; }
 
-/* чат */
+.libRow { display: flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--border);
+  border-radius: 12px; padding: 8px 10px; margin-bottom: 6px; }
+.libRow .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.libRow .sz { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.libRow button { padding: 4px 10px; border-radius: 10px; font-size: 14px; }
+
 #chat { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px 0; }
 #hint { margin: auto; text-align: center; color: var(--muted); max-width: 270px; }
 .msg { max-width: 88%; padding: 10px 14px; border-radius: 18px; white-space: pre-wrap; word-break: break-word; }
@@ -94,13 +96,16 @@ input[type=file] { display: none; }
 </header>
 
 <main>
-  <!-- Текст -->
+  <!-- Текст: библиотека -->
   <section class="tab active" id="tab-text">
     <div class="top">
-      <div class="card info" id="dataInfo">Текст не загружен.
-Выбери один или несколько .txt файлов (книги, заметки). Чем больше текста, тем умнее Эрис.</div>
+      <div class="card info" id="dataInfo"></div>
+      <div id="libList"></div>
     </div>
-    <label class="btn" for="txtFiles">Выбрать .txt файлы</label>
+    <div class="row">
+      <label class="btn grow" for="txtFiles">Добавить .txt файлы</label>
+      <button id="clearLibBtn" class="sec danger">Очистить</button>
+    </div>
     <input id="txtFiles" type="file" accept=".txt,text/plain" multiple>
   </section>
 
@@ -110,6 +115,7 @@ input[type=file] { display: none; }
       <div class="big" id="lossBig"></div>
       <div class="bar"><div id="bar"></div></div>
       <div class="info" id="trainInfo">Модель ещё не обучена.</div>
+      <div class="info">Обучение идёт в отдельном потоке, экран не гаснет. Прогресс сохраняется каждые ~15 секунд. Если свернуть браузер, телефон может притормозить обучение: лучше оставить Эрис открытой и поставить на зарядку.</div>
     </div>
     <div class="row">
       <span class="lbl">Шагов</span>
@@ -144,9 +150,11 @@ input[type=file] { display: none; }
   <section class="tab" id="tab-model">
     <div class="top">
       <div class="card info" id="modelInfo"></div>
-      <div class="info">Модель это «мозг» Эрис: числа, которые получились после обучения. Сохрани её в файл, чтобы не обучать заново.</div>
+      <div class="info" id="saveMsg"></div>
+      <div class="info">Модель это «мозг» Эрис. Он и библиотека книг запоминаются в приложении сами. Файл нужен только для запасной копии или переноса на другой телефон.</div>
     </div>
     <button id="saveBtn" class="sec" disabled>Сохранить в файл</button>
+    <button id="shareBtn" class="sec" disabled>Отправить файлом</button>
     <label class="btn sec" for="loadFile">Загрузить из файла</label>
     <input id="loadFile" type="file" accept=".json,application/json">
     <button id="resetBtn" class="sec danger">Сбросить модель</button>
@@ -162,87 +170,29 @@ input[type=file] { display: none; }
 
 <script>
 "use strict";
-const CTX = 8, EMB = 16, HID = 256, BATCH = 64, D = CTX * EMB;
+const CTX = 8, EMB = 16, HID = 256, D = CTX * EMB;
 const $ = id => document.getElementById(id);
 
-let text = "";
+/* Фиксированный алфавит: новые книги его не меняют */
+const BASE = "\n abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ" +
+  "абвгдеёжзийклмнопрстуфхцчшщъыьэюяАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ" +
+  "0123456789.,!?:;-—–…«»\"'()[]";
+
+let lib = [];                       // библиотека книг [{id, name, text}]
 let chars = [], stoi = {}, V = 0;
-let P = null;
-let data = null;
-let stopFlag = false, training = false, typing = false;
+let P = null;                       // веса модели
+let trainedSteps = 0;
+let training = false, typing = false, stopFlag = false;
+let worker = null, runBase = 0, runTotal = 0, runT0 = 0;
+let db = null, dbOk = false;
+let wl = null;
 
-/* ---------- вкладки ---------- */
-function showTab(t) {
-  document.querySelectorAll(".tab").forEach(s => s.classList.toggle("active", s.id === "tab-" + t));
-  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
-}
-document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.t)));
-
-/* ---------- утилиты ---------- */
-function randn() {
-  const u = Math.random() || 1e-9, v = Math.random();
-  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
-}
-function setVocab(list) {
-  chars = list; V = chars.length; stoi = {};
-  chars.forEach((c, i) => stoi[c] = i);
-}
-function encode(str) {
-  const out = [];
-  for (const ch of str) if (ch in stoi) out.push(stoi[ch]);
-  return out;
-}
-function initParams() {
-  P = {
-    C: new Float32Array(V * EMB), W1: new Float32Array(D * HID), b1: new Float32Array(HID),
-    W2: new Float32Array(HID * V), b2: new Float32Array(V)
-  };
-  for (let i = 0; i < P.C.length; i++) P.C[i] = randn() * 0.1;
-  const s1 = Math.sqrt(1 / D), s2 = Math.sqrt(1 / HID);
-  for (let i = 0; i < P.W1.length; i++) P.W1[i] = randn() * s1;
-  for (let i = 0; i < P.W2.length; i++) P.W2[i] = randn() * s2;
-}
-function refreshUI() {
-  $("genBtn").disabled = !P || training || typing;
-  $("saveBtn").disabled = !P || training;
-  $("trainBtn").disabled = training || !text;
-  $("stopBtn").disabled = !training;
-  const n = P ? P.C.length + P.W1.length + P.b1.length + P.W2.length + P.b2.length : 0;
-  $("modelInfo").textContent = P
-    ? "Модель готова\nАлфавит: " + V + " символов\nПараметров: " + n.toLocaleString("ru")
-    : "Модели пока нет.";
-  $("statusText").textContent = training ? "обучается…" : (P ? "модель готова" : "нет модели");
-  $("dot").className = training ? "busy" : (P ? "on" : "");
-  $("hint").textContent = P
-    ? "Напиши начало фразы или сразу нажми стрелку. Эрис продолжит сама."
-    : "Модели пока нет. Загрузи текст и обучи Эрис во вкладках «Текст» и «Обучение».";
-}
-
-/* ---------- загрузка текста ---------- */
-$("txtFiles").addEventListener("change", async e => {
-  const files = Array.from(e.target.files);
-  if (!files.length) return;
-  let all = "";
-  for (const f of files) all += (await f.text()) + "\n";
-  text = all.replace(/\r/g, "");
-  $("dataInfo").textContent = "Загружено файлов: " + files.length + "\nСимволов: " + text.length.toLocaleString("ru") +
-    "\n\nТеперь открой вкладку «Обучение».";
-  refreshUI();
-});
-
-/* ---------- обучение ---------- */
-function startTraining() {
-  if (!text || training) return;
-  if (!P) {
-    setVocab(Array.from(new Set(Array.from(text))).sort());
-    initParams();
-  }
-  const ids = encode(text);
-  if (ids.length < CTX + 100) { $("trainInfo").textContent = "Слишком мало текста."; return; }
-  data = Uint16Array.from(ids);
-
-  const total = Math.max(100, parseInt($("steps").value) || 6000);
-  const B = BATCH;
+/* =====================================================
+   ОБУЧАЛКА: один и тот же код работает и в фоновом потоке,
+   и (запасной вариант) в основном
+   ===================================================== */
+function makeTrainer(P, V, data) {
+  const CTX = 8, EMB = 16, HID = 256, B = 64, D = CTX * EMB;
   const X = new Int32Array(B * CTX), Y = new Int32Array(B);
   const hin = new Float32Array(B * D), pre = new Float32Array(B * HID), h = new Float32Array(B * HID);
   const lg = new Float32Array(B * V), d = new Float32Array(B * V);
@@ -251,8 +201,7 @@ function startTraining() {
     C: new Float32Array(V * EMB), W1: new Float32Array(D * HID), b1: new Float32Array(HID),
     W2: new Float32Array(HID * V), b2: new Float32Array(V)
   };
-
-  function step(lr) {
+  return function step(lr) {
     for (let b = 0; b < B; b++) {
       const s = Math.floor(Math.random() * (data.length - CTX - 1));
       for (let c = 0; c < CTX; c++) X[b * CTX + c] = data[s + c];
@@ -326,33 +275,262 @@ function startTraining() {
     }
     for (const k in P) { const p = P[k], gr = g[k]; for (let i = 0; i < p.length; i++) p[i] -= lr * gr[i]; }
     return loss;
-  }
+  };
+}
 
-  training = true; stopFlag = false; refreshUI();
-  const t0 = performance.now();
-  let n = 0, avg = 0;
-  function tick() {
-    const tEnd = performance.now() + 40;
-    while (n < total && !stopFlag && performance.now() < tEnd) {
+function trainLoop(m, post, getStop) {
+  const P = m.P, step = makeTrainer(P, m.V, m.data);
+  let n = 0, avg = 0, lastCk = Date.now();
+  const total = m.total, lr0 = m.lr0;
+  (function tick() {
+    const tEnd = Date.now() + 50;
+    while (n < total && !getStop() && Date.now() < tEnd) {
       n++;
-      const lr = 0.1 * (1 - 0.9 * n / total);
+      const lr = lr0 * (1 - 0.9 * n / total);
       const l = step(lr);
       avg = n === 1 ? l : avg * 0.98 + l * 0.02;
     }
-    const el = (performance.now() - t0) / 1000;
-    const eta = n > 0 ? el / n * (total - n) : 0;
-    $("bar").style.width = (100 * n / total) + "%";
-    $("lossBig").textContent = "Ошибка " + avg.toFixed(3);
-    $("trainInfo").textContent = "Шаг " + n + " из " + total + "\nОсталось примерно: " + Math.ceil(eta) + " с";
-    if (n < total && !stopFlag) { setTimeout(tick, 0); return; }
-    training = false;
-    $("trainInfo").textContent += stopFlag ? "\nОстановлено." : "\nГотово! Открой вкладку «Писать».";
-    autosave(); refreshUI();
+    if (n < total && !getStop()) {
+      post({ type: "progress", n: n, avg: avg });
+      if (Date.now() - lastCk > 15000) { lastCk = Date.now(); post({ type: "ckpt", P: P, n: n }); }
+      setTimeout(tick, 0);
+    } else {
+      post({ type: "done", P: P, n: n, avg: avg, stopped: getStop() });
+    }
+  })();
+}
+
+const WORKER_SRC = makeTrainer.toString() + "\n" + trainLoop.toString() + "\n" +
+  "let stop = false;\n" +
+  "self.onmessage = function (e) {\n" +
+  "  const m = e.data;\n" +
+  "  if (m.cmd === 'stop') { stop = true; return; }\n" +
+  "  if (m.cmd === 'start') { stop = false; trainLoop(m, function (x) { self.postMessage(x); }, function () { return stop; }); }\n" +
+  "};\n";
+
+/* ---------- хранилище (IndexedDB) ---------- */
+function dbOpen() {
+  return new Promise(res => {
+    try {
+      const r = indexedDB.open("eris", 1);
+      r.onupgradeneeded = () => {
+        const d = r.result;
+        d.createObjectStore("files", { keyPath: "id", autoIncrement: true });
+        d.createObjectStore("model");
+      };
+      r.onsuccess = () => { db = r.result; dbOk = true; res(true); };
+      r.onerror = () => res(false);
+      r.onblocked = () => res(false);
+    } catch (e) { res(false); }
+  });
+}
+function dbReq(store, mode, fn) {
+  return new Promise((res, rej) => {
+    if (!dbOk) { res(null); return; }
+    try {
+      const tx = db.transaction(store, mode);
+      const r = fn(tx.objectStore(store));
+      tx.oncomplete = () => res(r ? r.result : null);
+      tx.onerror = () => rej(tx.error);
+      tx.onabort = () => rej(tx.error);
+    } catch (e) { rej(e); }
+  });
+}
+async function saveModel() {
+  if (!P) return false;
+  try {
+    await dbReq("model", "readwrite", s => s.put(
+      { chars: chars, C: P.C, W1: P.W1, b1: P.b1, W2: P.W2, b2: P.b2, steps: trainedSteps }, "main"));
+    return dbOk;
+  } catch (e) { return false; }
+}
+
+/* ---------- вкладки ---------- */
+function showTab(t) {
+  document.querySelectorAll(".tab").forEach(s => s.classList.toggle("active", s.id === "tab-" + t));
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+}
+document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.t)));
+
+/* ---------- утилиты ---------- */
+function randn() {
+  const u = Math.random() || 1e-9, v = Math.random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+function setVocab(list) {
+  chars = list; V = chars.length; stoi = {};
+  chars.forEach((c, i) => stoi[c] = i);
+}
+function normalize(s) {
+  return s.replace(/\r/g, "").replace(/[\u00a0\u2009\u202f\t]/g, " ")
+    .replace(/[“”„]/g, '"').replace(/[‘’‚]/g, "'").replace(/\u00ad/g, "");
+}
+function encode(str) {
+  const out = [];
+  for (const ch of str) if (ch in stoi) out.push(stoi[ch]);
+  return out;
+}
+function initParams() {
+  P = {
+    C: new Float32Array(V * EMB), W1: new Float32Array(D * HID), b1: new Float32Array(HID),
+    W2: new Float32Array(HID * V), b2: new Float32Array(V)
+  };
+  for (let i = 0; i < P.C.length; i++) P.C[i] = randn() * 0.1;
+  const s1 = Math.sqrt(1 / D), s2 = Math.sqrt(1 / HID);
+  for (let i = 0; i < P.W1.length; i++) P.W1[i] = randn() * s1;
+  for (let i = 0; i < P.W2.length; i++) P.W2[i] = randn() * s2;
+}
+function refreshUI() {
+  $("genBtn").disabled = !P || training || typing;
+  $("saveBtn").disabled = !P || training;
+  $("shareBtn").disabled = !P || training;
+  $("trainBtn").disabled = training || !lib.length;
+  $("stopBtn").disabled = !training;
+  $("clearLibBtn").disabled = training;
+  const n = P ? P.C.length + P.W1.length + P.b1.length + P.W2.length + P.b2.length : 0;
+  $("modelInfo").textContent = (P
+    ? "Модель готова\nОбучено шагов: " + trainedSteps.toLocaleString("ru") +
+      "\nАлфавит: " + V + " символов\nПараметров: " + n.toLocaleString("ru")
+    : "Модели пока нет.") +
+    "\nХранилище: " + (dbOk ? "работает" : "недоступно, всё пропадёт при закрытии. Сохраняй файлом");
+  $("statusText").textContent = training ? "обучается…" : (P ? "модель готова" : "нет модели");
+  $("dot").className = training ? "busy" : (P ? "on" : "");
+  $("hint").textContent = P
+    ? "Напиши начало фразы или сразу нажми стрелку. Эрис продолжит сама."
+    : "Модели пока нет. Добавь книги во вкладке «Текст» и обучи Эрис во вкладке «Обучение».";
+}
+
+/* ---------- библиотека книг ---------- */
+function renderLib(note) {
+  const el = $("libList");
+  el.innerHTML = "";
+  let total = 0;
+  lib.forEach(f => {
+    total += f.text.length;
+    const row = document.createElement("div"); row.className = "libRow";
+    const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = f.name;
+    const sz = document.createElement("span"); sz.className = "sz"; sz.textContent = Math.round(f.text.length / 1000) + " тыс.";
+    const x = document.createElement("button"); x.className = "sec"; x.textContent = "✕";
+    x.addEventListener("click", () => removeFile(f.id));
+    row.append(nm, sz, x);
+    el.appendChild(row);
+  });
+  $("dataInfo").textContent = (lib.length
+    ? "В библиотеке файлов: " + lib.length + "\nВсего символов: " + total.toLocaleString("ru") +
+      "\n\nКниги запоминаются. Добавляй новые когда угодно, старые заново отправлять не надо."
+    : "Библиотека пуста.\nДобавь один или несколько .txt файлов (книги, заметки). Чем больше текста, тем умнее Эрис.") +
+    (note ? "\n\n" + note : "");
+  refreshUI();
+}
+async function removeFile(id) {
+  if (training) return;
+  lib = lib.filter(f => f.id !== id);
+  try { await dbReq("files", "readwrite", s => s.delete(id)); } catch (e) { }
+  renderLib();
+}
+$("txtFiles").addEventListener("change", async e => {
+  const files = Array.from(e.target.files);
+  e.target.value = "";
+  if (!files.length) return;
+  $("dataInfo").textContent = "Добавляю файлы…";
+  let added = 0, skipped = 0, failed = 0;
+  for (const f of files) {
+    const t = normalize(await f.text());
+    if (lib.some(x => x.name === f.name && x.text.length === t.length)) { skipped++; continue; }
+    const rec = { name: f.name, text: t, added: Date.now() };
+    try {
+      const id = await dbReq("files", "readwrite", s => s.put(rec));
+      rec.id = (id !== null && id !== undefined) ? id : Date.now() + Math.random();
+    } catch (err) { rec.id = Date.now() + Math.random(); failed++; }
+    lib.push(rec); added++;
   }
-  tick();
+  renderLib("Добавлено: " + added + (skipped ? ", уже были: " + skipped : "") +
+    (failed ? "\nНе все файлы удалось запомнить в хранилище." : ""));
+});
+$("clearLibBtn").addEventListener("click", async () => {
+  if (training || !lib.length) return;
+  if (!confirm("Удалить все книги из библиотеки? Модель останется.")) return;
+  lib = [];
+  try { await dbReq("files", "readwrite", s => s.clear()); } catch (e) { }
+  renderLib();
+});
+
+/* ---------- обучение ---------- */
+async function lockScreen() {
+  try {
+    if ("wakeLock" in navigator) {
+      wl = await navigator.wakeLock.request("screen");
+      wl.addEventListener("release", () => { wl = null; });
+    }
+  } catch (e) { wl = null; }
+}
+function unlockScreen() { try { if (wl) wl.release(); } catch (e) { } wl = null; }
+document.addEventListener("visibilitychange", () => { if (!document.hidden && training && !wl) lockScreen(); });
+
+function updateTrainUI(n, avg) {
+  const el = (performance.now() - runT0) / 1000;
+  const eta = n > 0 ? el / n * (runTotal - n) : 0;
+  $("bar").style.width = (100 * n / runTotal) + "%";
+  $("lossBig").textContent = "Ошибка " + avg.toFixed(3);
+  $("trainInfo").textContent = "Шаг " + n + " из " + runTotal + "\nОсталось примерно: " + Math.ceil(eta) + " с";
+}
+let gotMsg = false, lastRunMsg = null;
+function handleMsg(m) {
+  gotMsg = true;
+  if (m.type === "progress") {
+    updateTrainUI(m.n, m.avg);
+  } else if (m.type === "ckpt") {
+    P = m.P; trainedSteps = runBase + m.n; saveModel();
+  } else if (m.type === "done") {
+    P = m.P; trainedSteps = runBase + m.n;
+    updateTrainUI(m.n, m.avg);
+    training = false; unlockScreen();
+    if (worker) { worker.terminate(); worker = null; }
+    saveModel().then(ok => {
+      $("trainInfo").textContent += (m.stopped ? "\nОстановлено." : "\nГотово! Открой вкладку «Писать».") +
+        (ok ? "\nМодель запомнена в приложении." : "\nМодель не запомнилась. Сохрани её файлом на вкладке «Модель».");
+      refreshUI();
+    });
+    refreshUI();
+  }
+}
+async function startTraining() {
+  if (!lib.length || training) return;
+  training = true; stopFlag = false; gotMsg = false; refreshUI();
+  $("trainInfo").textContent = "Готовлю данные…";
+  $("lossBig").textContent = ""; $("bar").style.width = "0";
+  await new Promise(r => setTimeout(r, 30));
+
+  if (!P) { setVocab(BASE.split("")); initParams(); trainedSteps = 0; }
+  const text = lib.map(f => f.text).join("\n");
+  const ids = encode(text);
+  if (ids.length < CTX + 100) {
+    training = false; $("trainInfo").textContent = "Слишком мало текста."; refreshUI(); return;
+  }
+  const data = Uint16Array.from(ids);
+  runTotal = Math.max(100, parseInt($("steps").value) || 6000);
+  runBase = trainedSteps; runT0 = performance.now();
+  const m = { cmd: "start", P: P, V: V, data: data, total: runTotal, lr0: trainedSteps > 0 ? 0.05 : 0.1 };
+  lastRunMsg = m;
+  lockScreen();
+
+  const fallback = () => {
+    if (worker) { worker.terminate(); worker = null; }
+    trainLoop(m, handleMsg, () => stopFlag);
+  };
+  try {
+    const url = URL.createObjectURL(new Blob([WORKER_SRC], { type: "text/javascript" }));
+    worker = new Worker(url);
+    worker.onmessage = e => handleMsg(e.data);
+    worker.onerror = () => { if (!gotMsg) fallback(); };
+    worker.postMessage(m);
+  } catch (err) { fallback(); }
 }
 $("trainBtn").addEventListener("click", startTraining);
-$("stopBtn").addEventListener("click", () => { stopFlag = true; });
+$("stopBtn").addEventListener("click", () => {
+  stopFlag = true;
+  if (worker) worker.postMessage({ cmd: "stop" });
+});
 
 /* ---------- генерация ---------- */
 function forward1(ctx) {
@@ -386,7 +564,7 @@ function send() {
   const temp = Math.max(0.1, parseFloat($("temp").value) || 0.8);
   const n = Math.min(3000, parseInt($("len").value) || 400);
   const start = $("prompt").value;
-  let ctx = encode(start);
+  let ctx = encode(normalize(start));
   const pad = (" " in stoi) ? stoi[" "] : 0;
   while (ctx.length < CTX) ctx.unshift(pad);
   ctx = ctx.slice(-CTX);
@@ -416,9 +594,9 @@ $("clearBtn").addEventListener("click", () => {
   $("hint").style.display = "";
 });
 
-/* ---------- сохранение и загрузка модели ---------- */
+/* ---------- модель: файл ---------- */
 function exportModel() {
-  const o = { v: 1, chars: chars };
+  const o = { v: 2, chars: chars, steps: trainedSteps };
   for (const k in P) o[k] = Array.from(P[k]);
   return JSON.stringify(o);
 }
@@ -427,34 +605,60 @@ function importModel(str) {
   setVocab(o.chars);
   P = {};
   for (const k of ["C", "W1", "b1", "W2", "b2"]) P[k] = Float32Array.from(o[k]);
-}
-function autosave() {
-  try { localStorage.setItem("eris_model", exportModel()); } catch (e) { }
+  trainedSteps = o.steps || 0;
 }
 $("saveBtn").addEventListener("click", () => {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([exportModel()], { type: "application/json" }));
-  a.download = "eris-model.json";
-  a.click();
+  try {
+    const url = URL.createObjectURL(new Blob([exportModel()], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = "eris-model.json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    $("saveMsg").textContent = "Файл eris-model.json скачивается. Ищи его в папке «Загрузки». Если не появился, нажми «Отправить файлом».";
+  } catch (e) { $("saveMsg").textContent = "Не вышло скачать: " + e.message; }
+});
+$("shareBtn").addEventListener("click", async () => {
+  try {
+    const f = new File([exportModel()], "eris-model.json", { type: "application/json" });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) {
+      await navigator.share({ files: [f], title: "Эрис" });
+      $("saveMsg").textContent = "Готово.";
+    } else $("saveMsg").textContent = "Этот браузер не умеет отправлять файлы.";
+  } catch (e) { $("saveMsg").textContent = "Не вышло: " + e.message; }
 });
 $("loadFile").addEventListener("change", async e => {
-  const f = e.target.files[0]; if (!f) return;
-  try { importModel(await f.text()); autosave(); $("trainInfo").textContent = "Модель загружена из файла."; }
-  catch (err) { $("trainInfo").textContent = "Не получилось прочитать файл модели."; }
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  try { importModel(await f.text()); await saveModel(); $("trainInfo").textContent = "Модель загружена из файла."; }
+  catch (err) { $("saveMsg").textContent = "Не получилось прочитать файл модели."; }
   refreshUI();
 });
-$("resetBtn").addEventListener("click", () => {
+$("resetBtn").addEventListener("click", async () => {
   if (training) return;
-  if (!confirm("Удалить модель и начать с нуля?")) return;
-  P = null; chars = []; V = 0; stoi = {};
-  try { localStorage.removeItem("eris_model"); } catch (e) { }
+  if (!confirm("Удалить модель и начать с нуля? Книги останутся.")) return;
+  P = null; chars = []; V = 0; stoi = {}; trainedSteps = 0;
+  try { await dbReq("model", "readwrite", s => s.delete("main")); } catch (e) { }
   $("trainInfo").textContent = "Модель сброшена."; $("lossBig").textContent = ""; $("bar").style.width = "0";
   refreshUI();
 });
 
 /* ---------- старт ---------- */
-try { const s = localStorage.getItem("eris_model"); if (s) { importModel(s); $("trainInfo").textContent = "Прошлая модель найдена и загружена."; } } catch (e) { }
-refreshUI();
+(async () => {
+  await dbOpen();
+  if (dbOk) {
+    try {
+      lib = (await dbReq("files", "readonly", s => s.getAll())) || [];
+      const rec = await dbReq("model", "readonly", s => s.get("main"));
+      if (rec) {
+        setVocab(rec.chars);
+        P = { C: rec.C, W1: rec.W1, b1: rec.b1, W2: rec.W2, b2: rec.b2 };
+        trainedSteps = rec.steps || 0;
+        $("trainInfo").textContent = "Прошлая модель загружена (" + trainedSteps.toLocaleString("ru") + " шагов). Можно доучивать.";
+      }
+    } catch (e) { }
+  }
+  renderLib();
+})();
 </script>
 </body>
 </html>
